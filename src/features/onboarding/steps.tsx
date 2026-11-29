@@ -24,7 +24,7 @@ export function IntroBody() {
 const PLACEMENT: Record<SourceId, string> = {
   leap: 'Lay the Leap Motion flat between you and the keyboard, green light facing you. Hold your hand about 20 cm above it, palm down.',
   camera: 'Sit about an arm’s length away in even light and raise your hand in front of the camera, palm facing it.',
-  mock: 'Mock hand: press keys 1–7 to play a gesture, hold Shift for the left hand.',
+  mock: 'Mock hand: press keys 1–8 to play a gesture, hold Shift for the left hand.',
 };
 
 const CHECK_MS = 250;

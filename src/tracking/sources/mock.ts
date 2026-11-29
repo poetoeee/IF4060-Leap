@@ -5,7 +5,7 @@ import { MOCK_KEYS, poseAt, restPose, scriptDuration, type MockGesture, type Sid
 
 const FPS = 30;
 
-/** Neutral right hand at 30 fps; keys 1–7 play a gesture script, Shift+key uses the left hand. */
+/** Neutral right hand at 30 fps; keys 1–8 play a gesture script, Shift+key uses the left hand. */
 export class MockSource extends BaseSource {
   readonly id = 'mock' as const;
   private timer = 0;
