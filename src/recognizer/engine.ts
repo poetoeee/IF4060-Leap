@@ -3,7 +3,7 @@ import { isHeightGesture } from '@/mapping/rules';
 import type { TrackingFrame } from '@/tracking/types';
 import { HandDetectors } from './detectors';
 import { computeFeatures, poseOf, type Features, type Pose, type Sample } from './features';
-import { DEFAULT_HOLDS, SENSITIVITY, type GestureEvent, type RecognizerConfig, type Side } from './types';
+import { DEFAULT_HOLDS, SENSITIVITY, type GestureEvent, type RecognizerConfig, type RepeatSpec, type Side } from './types';
 
 const COOLDOWN_MS = 500;
 const REFRACTORY_MS = 250;
@@ -36,7 +36,7 @@ export class Recognizer {
   private lastT = -Infinity;
 
   constructor(sensitivity: Sensitivity = 'balanced', holdThresholds = DEFAULT_HOLDS) {
-    this.cfg = { ...SENSITIVITY[sensitivity], holdThresholds, repeatGestures: [], heightGestures: { left: [], right: [] } };
+    this.cfg = { ...SENSITIVITY[sensitivity], holdThresholds, repeatGestures: { left: [], right: [] }, heightGestures: { left: [], right: [] } };
   }
 
   setSensitivity(s: Sensitivity) {
@@ -47,8 +47,8 @@ export class Recognizer {
     this.cfg = { ...this.cfg, holdThresholds: [...new Set(ms)].sort((a, b) => a - b) };
   }
 
-  setRepeatGestures(gestures: GestureId[]) {
-    this.cfg = { ...this.cfg, repeatGestures: gestures };
+  setRepeatGestures(specs: Record<Side, RepeatSpec[]>) {
+    this.cfg = { ...this.cfg, repeatGestures: { left: [...specs.left], right: [...specs.right] } };
   }
 
   /** Height gestures per hand; empty switches that hand's height tracking off. */

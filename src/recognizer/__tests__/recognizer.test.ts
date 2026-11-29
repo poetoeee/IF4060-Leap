@@ -5,7 +5,7 @@ import { MOCK_KEYS, poseAt, restPose, scriptDuration, type MockGesture, type Sid
 import type { HandState } from '@/tracking/types';
 import { Recognizer } from '../engine';
 import { extendedFingers, grabOf, pinchOf } from '../features';
-import type { GestureEvent } from '../types';
+import type { GestureEvent, RepeatSpec } from '../types';
 
 const DT = 1000 / 30;
 
@@ -155,7 +155,7 @@ describe('hold-to-repeat', () => {
   /** Swipe up, then either hold the open hand still at the top for `holdMs` or follow the script's slow return. */
   function swipeUp(repeatGestures: GestureId[], holdMs: number | null) {
     const rec = new Recognizer();
-    rec.setRepeatGestures(repeatGestures);
+    rec.setRepeatGestures({ left: [], right: repeatGestures.map((gesture) => ({ gesture })) });
     const evs: GestureEvent[] = [];
     let t = 0;
     const feed = (pose: Pose) => {
@@ -183,6 +183,54 @@ describe('hold-to-repeat', () => {
 
   it('does not repeat when the hand moves on after the swipe', () => {
     expect(repeats(swipeUp(['swipe_up'], null))).toEqual([]);
+  });
+
+  /** Rest, then `pose` held for `holdMs`, then rest again; returns the events and when the hold ended. */
+  function holdPose(specs: RepeatSpec[], pose: Pose, holdMs: number, thresholds?: number[]) {
+    const rec = new Recognizer('balanced', thresholds);
+    rec.setRepeatGestures({ left: [], right: specs });
+    const evs: GestureEvent[] = [];
+    let t = 0;
+    const feed = (p: Pose) => {
+      evs.push(...rec.process({ source: 'mock', timestamp: t, hands: [makeHand(p)] }));
+      t += DT;
+    };
+    for (let i = 0; i < 1000; i += DT) feed(restPose(pose.side));
+    for (let i = 0; i < holdMs; i += DT) feed(pose);
+    const releasedAt = t;
+    for (let i = 0; i < 1000; i += DT) feed(restPose(pose.side));
+    return { evs, releasedAt };
+  }
+  const right = restPose('right');
+  const PINCH: Pose = { ...right, curl: 0.08, thumb: 0.6, pinch: 1 };
+  const FIST: Pose = { ...right, curl: 1 };
+  const PALM: Pose = { ...right, curl: 0, thumb: 1 };
+
+  it.each([
+    ['pinch', PINCH],
+    ['fist', FIST],
+  ] as [GestureId, Pose][])('repeats a held %s until it is let go', (gesture, pose) => {
+    const { evs, releasedAt } = holdPose([{ gesture }], pose, 1500);
+    expect(fired(evs)).toEqual([`${gesture}:right`]);
+    expect(repeats(evs).length).toBeGreaterThanOrEqual(7);
+    expect(Math.max(...repeats(evs).map((e) => e.t))).toBeLessThan(releasedAt);
+  });
+
+  it('a pinch let go before the delay sends no repeat', () => {
+    expect(repeats(holdPose([{ gesture: 'pinch' }], PINCH, 300).evs)).toEqual([]);
+  });
+
+  it("repeats an Open Palm from its mapping's hold time and skips later thresholds", () => {
+    const { evs } = holdPose([{ gesture: 'open_palm', holdMs: 1000 }], PALM, 2500, [600, 1000, 2000]);
+    expect(fired(evs)).toEqual(['open_palm@600:right', 'open_palm@1000:right']);
+    expect(repeats(evs).length).toBeGreaterThanOrEqual(10);
+    expect(repeats(evs).every((e) => e.holdMs === 1000)).toBe(true);
+  });
+
+  it('leaves the left-hand pause hold alone when only the right hand repeats', () => {
+    const { evs } = holdPose([{ gesture: 'open_palm', holdMs: 600 }], { ...PALM, ...restPose('left'), curl: 0, thumb: 1 }, 2500);
+    expect(fired(evs)).toEqual(['open_palm@600:left', 'open_palm@2000:left']);
+    expect(repeats(evs)).toEqual([]);
   });
 });
 

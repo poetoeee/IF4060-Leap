@@ -1,6 +1,7 @@
+import { isHeightGesture } from '@/mapping/rules';
 import type { GestureId } from '@/mapping/types';
 import type { Features } from './features';
-import { CANDIDATE_MIN, type RecognizerConfig, type Side } from './types';
+import { CANDIDATE_MIN, type RecognizerConfig, type RepeatSpec, type Side } from './types';
 
 /** Detector output before cooldowns. `fire` still has to pass the engine's cooldown/refractory checks. */
 export interface Hit {
@@ -31,7 +32,7 @@ const PINCH_HOLD_MS = 100;
 /** Palm speed (handSize/s) below which the hand counts as held still. */
 const STILL_SPEED = 1.5;
 /** A repeatable swipe must come to rest this soon after firing, otherwise it was a return stroke. */
-const REPEAT_SETTLE_MS = 350;
+const REPEAT_SETTLE_MS = 600;
 const REPEAT_DELAY_MS = 400;
 const REPEAT_INTERVAL_MS = 120;
 
@@ -55,6 +56,18 @@ type Dir = 'left' | 'right' | 'up' | 'down';
 const OPPOSITE: Record<Dir, Dir> = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
 const isOpen = (f: Features) => f.grab < 0.35 && f.extendedCount >= 3;
+/** Pinch and fist release thresholds: below them the pose is let go and can fire again. */
+const PINCH_RELEASE = 0.45;
+const FIST_RELEASE = 0.5;
+
+/** Is the pose that fired `g` still held? Open-hand gestures also need the hand to rest. */
+function holding(g: GestureId, f: Features): boolean {
+  if (g === 'pinch') return f.pinch >= PINCH_RELEASE && f.grab < 0.7;
+  if (g === 'fist') return f.grab >= FIST_RELEASE;
+  return isOpen(f) && f.speed < STILL_SPEED * f.size;
+}
+
+const repeats = (spec: RepeatSpec, hit: Hit) => spec.gesture === hit.gesture && (spec.holdMs === undefined || spec.holdMs === hit.holdMs);
 
 interface SwipeSample {
   t: number;
@@ -65,13 +78,23 @@ interface SwipeSample {
   open: boolean;
 }
 
+/** A repeatable gesture that fired; `heldSince` is null until its pose is held. */
+interface Sustain {
+  gesture: GestureId;
+  holdMs?: number;
+  firedAt: number;
+  heldSince: number | null;
+  lastHeld: number;
+  nextAt: number;
+}
+
 /** Per-hand detector state. */
 export class HandDetectors {
   private swipe: SwipeSample[] = [];
   private blocked: { dir: Dir; until: number } | null = null;
   private lastSwipeAt = -Infinity;
   private motion = { active: false, best: 0, dir: 'right' as Dir, fired: false };
-  private sustain: { gesture: GestureId; firedAt: number; stillSince: number | null; lastStill: number; nextAt: number } | null = null;
+  private sustain: Sustain | null = null;
 
   private pinchArmed = false;
   private pinchSince: number | null = null;
@@ -113,7 +136,7 @@ export class HandDetectors {
   }
 
   update(f: Features, cfg: RecognizerConfig, side: Side): Hit[] {
-    return [
+    const hits = [
       ...this.detectSwipe(f, cfg),
       ...this.detectRepeat(f),
       ...this.detectPinch(f, cfg),
@@ -121,6 +144,12 @@ export class HandDetectors {
       ...this.detectPalm(f, cfg),
       ...this.detectHeight(f, cfg, side),
     ];
+    for (const h of hits) {
+      if (h.kind !== 'fire' || isHeightGesture(h.gesture)) continue;
+      const spec = cfg.repeatGestures[side].find((s) => repeats(s, h));
+      this.sustain = spec ? { gesture: h.gesture, holdMs: spec.holdMs, firedAt: f.t, heldSince: null, lastHeld: f.t, nextAt: 0 } : null;
+    }
+    return hits;
   }
 
   /** Height gestures: every centimetre the hand gains or loses is one step. */
@@ -165,7 +194,7 @@ export class HandDetectors {
     return [{ kind: 'fire', gesture: up ? 'height_up' : 'height_down', confidence: f.confidence, steps }];
   }
 
-  private detectSwipe(f: Features, { k, confirm, repeatGestures }: RecognizerConfig): Hit[] {
+  private detectSwipe(f: Features, { k, confirm }: RecognizerConfig): Hit[] {
     // The return stroke stays blocked while the hand keeps moving fast, not just for the first 450 ms.
     // When the block ends, drop the samples it covered so they can't complete a late opposite swipe.
     if (this.blocked) {
@@ -245,7 +274,6 @@ export class HandDetectors {
     if (valid && conf >= confirm) {
       const gesture: GestureId = `swipe_${dir}`;
       hits.push({ kind: 'fire', gesture, confidence: conf });
-      this.sustain = repeatGestures.includes(gesture) ? { gesture, firedAt: f.t, stillSince: null, lastStill: f.t, nextAt: 0 } : null;
       this.swipe = [];
       this.blocked = { dir: OPPOSITE[dir], until: f.t + RETURN_BLOCK_MS };
       this.lastSwipeAt = f.t;
@@ -258,22 +286,26 @@ export class HandDetectors {
     return hits;
   }
 
-  /** After a repeatable swipe, an open hand held still emits `repeat` until it moves, closes or is lost. */
+  /**
+   * After a repeatable gesture, its pose held emits `repeat` until it is let go or the hand is lost.
+   * A swipe ends in motion, so it gets REPEAT_SETTLE_MS to come to rest first.
+   */
   private detectRepeat(f: Features): Hit[] {
     const s = this.sustain;
     if (!s) return [];
-    const still = f.speed < STILL_SPEED * f.size;
-    const ended = s.stillSince === null ? f.t - s.firedAt > REPEAT_SETTLE_MS : f.t - s.lastStill > HOLD_GRACE_MS;
-    if (!isOpen(f) || (!still && ended)) {
+    const held = holding(s.gesture, f);
+    if (held) {
+      s.heldSince ??= f.t;
+      s.lastHeld = f.t;
+    }
+    const ended = s.heldSince === null ? f.t - s.firedAt > REPEAT_SETTLE_MS : f.t - s.lastHeld > HOLD_GRACE_MS;
+    if (ended) {
       this.sustain = null;
       return [];
     }
-    if (!still) return [];
-    s.stillSince ??= f.t;
-    s.lastStill = f.t;
-    if (f.t - s.stillSince < REPEAT_DELAY_MS || f.t < s.nextAt) return [];
+    if (!held || f.t - s.heldSince! < REPEAT_DELAY_MS || f.t < s.nextAt) return [];
     s.nextAt = f.t + REPEAT_INTERVAL_MS;
-    return [{ kind: 'repeat', gesture: s.gesture, confidence: f.confidence }];
+    return [{ kind: 'repeat', gesture: s.gesture, confidence: f.confidence, holdMs: s.holdMs }];
   }
 
   private detectPinch(f: Features, { k, confirm }: RecognizerConfig): Hit[] {
@@ -282,7 +314,7 @@ export class HandDetectors {
       return this.settle('pinch');
     }
     const on = Math.min(0.95, 0.8 * k);
-    if (f.pinch < 0.45) this.pinchArmed = true;
+    if (f.pinch < PINCH_RELEASE) this.pinchArmed = true;
     // A forming fist also brings thumb and index tips together; a pinch keeps the index reaching out
     // and is held briefly, while a fist passes through that shape in a frame or two.
     if (!this.pinchArmed || f.grab >= 0.7 || f.indexReach < 1.2) {
@@ -308,7 +340,7 @@ export class HandDetectors {
       return this.settle('fist');
     }
     const on = Math.min(0.95, 0.85 * k);
-    if (f.grab < 0.5) this.fistArmed = true;
+    if (f.grab < FIST_RELEASE) this.fistArmed = true;
     if (!this.fistArmed) return [];
     const conf = score(over(f.grab, on), f.confidence);
     if (conf < confirm) {
@@ -324,7 +356,7 @@ export class HandDetectors {
   }
 
   private detectPalm(f: Features, { k, confirm, holdThresholds }: RecognizerConfig): Hit[] {
-    // No Open Palm hold during a post-swipe return stroke or while a swipe is held to repeat.
+    // No Open Palm hold during a post-swipe return stroke or while a gesture is held to repeat.
     if (this.sustain || f.t - this.lastSwipeAt < POST_SWIPE_GUARD_MS || (this.blocked && f.t < this.blocked.until)) {
       this.holdStart = null;
       this.holdsFired.clear();

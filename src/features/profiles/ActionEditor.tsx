@@ -49,7 +49,7 @@ interface Props {
   initial: Action;
   /** Called with the action after every change. */
   onChange: (a: Action) => void;
-  /** Hides the "hold to repeat" option — it only makes sense for scroll gestures. */
+  /** Hides the "hold to repeat" option for gestures that cannot repeat (height). */
   allowRepeat?: boolean;
 }
 

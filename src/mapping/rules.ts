@@ -1,3 +1,4 @@
+import type { RepeatSpec, Side } from '@/recognizer/types';
 import { sameAction } from './format';
 import { GESTURE, GESTURES } from './gestures';
 import { TEMPLATE_ID } from './seed';
@@ -100,25 +101,34 @@ export function holdThresholds(p: Profile | undefined): number[] {
   return [...new Set([DEFAULT_HOLD_MS, PAUSE_HOLD_MS, ...own])].sort((a, b) => a - b);
 }
 
-/** Swipes the recognizer should keep repeating while held: enabled scroll mappings with repeat on. */
-export function repeatGestures(p: Profile | undefined): GestureId[] {
-  const own = p?.mappings.filter((m) => m.enabled && m.action.type === 'scroll' && m.action.repeat).map((m) => m.gesture) ?? [];
-  return [...new Set(own)];
-}
-
 /** The two height gestures; each centimetre of hand height fires one input. */
 export const HEIGHT_GESTURES: GestureId[] = ['height_up', 'height_down'];
 
 /** Does this gesture fire once per centimetre of hand height? */
 export const isHeightGesture = (g: GestureId) => HEIGHT_GESTURES.includes(g);
 
+const sidesOf = (hand: Hand): Side[] => (hand === 'any' ? ['left', 'right'] : [hand]);
+
 /** Height gestures per hand, as the recognizer sees them (`any` covers both). */
-export function heightGestures(p: Profile | undefined): Record<'left' | 'right', GestureId[]> {
-  const out: Record<'left' | 'right', GestureId[]> = { left: [], right: [] };
+export function heightGestures(p: Profile | undefined): Record<Side, GestureId[]> {
+  const out: Record<Side, GestureId[]> = { left: [], right: [] };
   for (const m of p?.mappings ?? []) {
     if (!m.enabled || !isHeightGesture(m.gesture)) continue;
-    const sides = m.hand === 'any' ? (['left', 'right'] as const) : ([m.hand] as const);
-    for (const side of sides) if (!out[side].includes(m.gesture)) out[side].push(m.gesture);
+    for (const side of sidesOf(m.hand)) if (!out[side].includes(m.gesture)) out[side].push(m.gesture);
+  }
+  return out;
+}
+
+/** Height gestures already send one input per centimetre, so only the others can repeat. */
+export const canRepeat = (g: GestureId) => !isHeightGesture(g);
+
+/** Gestures per hand the recognizer keeps repeating while held: enabled scroll mappings with repeat on. */
+export function repeatGestures(p: Profile | undefined): Record<Side, RepeatSpec[]> {
+  const out: Record<Side, RepeatSpec[]> = { left: [], right: [] };
+  for (const m of p?.mappings ?? []) {
+    if (!m.enabled || m.action.type !== 'scroll' || !m.action.repeat || !canRepeat(m.gesture)) continue;
+    const spec: RepeatSpec = m.gesture === 'open_palm' ? { gesture: m.gesture, holdMs: m.holdMs ?? DEFAULT_HOLD_MS } : { gesture: m.gesture };
+    for (const side of sidesOf(m.hand)) if (!isReserved(m.gesture, side)) out[side].push(spec);
   }
   return out;
 }

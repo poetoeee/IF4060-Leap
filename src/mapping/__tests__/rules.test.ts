@@ -131,11 +131,28 @@ describe('repeatGestures', () => {
     mappings: p.mappings.map((m) => (m.action.type === 'scroll' && m.gesture === 'swipe_down' ? { ...m, enabled, action: { ...m.action, repeat: true } } : m)),
   });
 
+  const none = { left: [], right: [] };
+  const scroll = { type: 'scroll', direction: 'down', amount: 3, repeat: true } as const;
+  const withMapping = (m: Partial<Mapping>): Profile => ({
+    ...web,
+    mappings: [{ id: 'x', gesture: 'pinch', hand: 'right', action: scroll, enabled: true, source: 'custom', ...m }],
+  });
+
   it('lists only enabled scroll mappings with repeat on', () => {
-    expect(repeatGestures(web)).toEqual([]);
-    expect(repeatGestures(withRepeat(web))).toEqual(['swipe_down']);
-    expect(repeatGestures(withRepeat(web, false))).toEqual([]);
-    expect(repeatGestures(undefined)).toEqual([]);
+    expect(repeatGestures(web)).toEqual(none);
+    expect(repeatGestures(withRepeat(web))).toEqual({ left: [], right: [{ gesture: 'swipe_down' }] });
+    expect(repeatGestures(withRepeat(web, false))).toEqual(none);
+    expect(repeatGestures(undefined)).toEqual(none);
+  });
+
+  it('covers any gesture except height, on both hands for `any`', () => {
+    expect(repeatGestures(withMapping({ hand: 'any' }))).toEqual({ left: [{ gesture: 'pinch' }], right: [{ gesture: 'pinch' }] });
+    expect(repeatGestures(withMapping({ gesture: 'height_up' }))).toEqual(none);
+  });
+
+  it("starts an Open Palm repeat at the mapping's hold time", () => {
+    expect(repeatGestures(withMapping({ gesture: 'open_palm', holdMs: 800 }))).toEqual({ left: [], right: [{ gesture: 'open_palm', holdMs: 800 }] });
+    expect(repeatGestures(withMapping({ gesture: 'open_palm' }))).toEqual({ left: [], right: [{ gesture: 'open_palm', holdMs: 600 }] });
   });
 
   it('accepts up to 20 scroll lines', () => {

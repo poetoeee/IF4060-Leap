@@ -8,7 +8,7 @@ import { Modal } from '@/components/Modal';
 import { SegmentedControl } from '@/components/SegmentedControl';
 import { actionCaps, actionSummary } from '@/mapping/format';
 import { GESTURE, GESTURES, HAND_LABEL } from '@/mapping/gestures';
-import { canRevert, freeGestures, handBlocks, HANDS, isHeightGesture, referenceTemplate, templateCounterpart, validateMapping } from '@/mapping/rules';
+import { canRevert, canRepeat, freeGestures, handBlocks, HANDS, referenceTemplate, templateCounterpart, validateMapping } from '@/mapping/rules';
 import type { Action, GestureId, Hand, Mapping, Profile } from '@/mapping/types';
 import { ActionEditor, Field } from './ActionEditor';
 import { SOURCE_BADGE } from './sourceBadge';
@@ -176,7 +176,7 @@ export function MappingModal({ profile, mode, onClose, onSave, onRevert }: Props
             </Field>
           )}
 
-          <ActionEditor initial={init ?? EMPTY_ACTION} onChange={setAction} allowRepeat={!isHeightGesture(gesture)} />
+          <ActionEditor initial={init ?? EMPTY_ACTION} onChange={setAction} allowRepeat={canRepeat(gesture)} />
 
           <Field label="Label (optional)">
             <input
