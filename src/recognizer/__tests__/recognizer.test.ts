@@ -9,21 +9,31 @@ import type { GestureEvent } from '../types';
 
 const DT = 1000 / 30;
 
-/** Feeds rest → script → rest through a fresh recognizer and returns all events. */
+/**
+ * Feeds rest → script → rest through a fresh recognizer and returns all events.
+ * `lost` marks script times where the sensor drops the hand (empty frames).
+ */
 function run(
   g: MockGesture | null,
-  { side = 'right' as Side, sensitivity = 'balanced' as Sensitivity, scale = 1, restMs = 1000, mutate = (p: Pose) => p } = {},
+  {
+    side = 'right' as Side,
+    sensitivity = 'balanced' as Sensitivity,
+    scale = 1,
+    restMs = 1000,
+    mutate = (p: Pose) => p,
+    lost = undefined as ((s: number) => boolean) | undefined,
+  } = {},
 ): GestureEvent[] {
   const rec = new Recognizer(sensitivity);
   const events: GestureEvent[] = [];
   let t = 0;
-  const feed = (pose: Pose) => {
-    const hand = scaleHand(makeHand(mutate(pose)), scale);
-    events.push(...rec.process({ source: 'mock', timestamp: t, hands: [hand] }));
+  const feed = (pose: Pose | null) => {
+    const hands = pose ? [scaleHand(makeHand(mutate(pose)), scale)] : [];
+    events.push(...rec.process({ source: 'mock', timestamp: t, hands }));
     t += DT;
   };
   for (let i = 0; i < restMs; i += DT) feed(restPose(side));
-  if (g) for (let s = 0; s <= scriptDuration(g); s += DT) feed(poseAt(g, side, s));
+  if (g) for (let s = 0; s <= scriptDuration(g); s += DT) feed(lost?.(s) ? null : poseAt(g, side, s));
   for (let i = 0; i < restMs; i += DT) feed(restPose(side));
   return events;
 }
@@ -90,6 +100,23 @@ describe('robustness', () => {
     }
     expect(fired(evs)[0]).toBe('swipe_right:right');
     expect(fired(evs)).not.toContain('swipe_left:right');
+  });
+
+  it.each(['swipe_left', 'swipe_right', 'swipe_up', 'swipe_down'] as MockGesture[])(
+    '%s still fires when the sensor loses the hand mid-stroke',
+    (g) => {
+      expect(fired(run(g, { lost: (s) => s > 200 && s < 400 }))).toEqual([`${g}:right`]);
+    },
+  );
+
+  it('a hand gone longer than the grace starts over instead of completing a swipe', () => {
+    expect(fired(run('swipe_right', { lost: (s) => s > 160 && s < 500 }))).toEqual([]);
+  });
+
+  it('losing the hand restarts an Open Palm hold', () => {
+    const evs = fired(run('open_palm', { lost: (s) => s > 1000 && s < 1150 }));
+    expect(evs).toContain('open_palm@600:right');
+    expect(evs).not.toContain('open_palm@2000:right');
   });
 
   it('cooldown blocks a second identical gesture within 500 ms', () => {

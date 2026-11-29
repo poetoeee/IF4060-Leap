@@ -97,6 +97,21 @@ export class HandDetectors {
     };
   }
 
+  /**
+   * The hand was missing for a few frames. Swipe state survives so the stroke can complete,
+   * but a held pose has to start over. Armed flags stay so a pose held through the gap can't fire twice.
+   */
+  resume() {
+    this.sustain = null;
+    this.pinchSince = null;
+    this.fistSince = null;
+    this.dwell.clear();
+    this.candidateSent.clear();
+    this.holdStart = null;
+    this.holdsFired.clear();
+    this.height = { smooth: 0, pending: 0, started: false };
+  }
+
   update(f: Features, cfg: RecognizerConfig, side: Side): Hit[] {
     return [
       ...this.detectSwipe(f, cfg),

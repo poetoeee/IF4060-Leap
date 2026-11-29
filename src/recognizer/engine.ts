@@ -8,6 +8,8 @@ import { DEFAULT_HOLDS, SENSITIVITY, type GestureEvent, type RecognizerConfig, t
 const COOLDOWN_MS = 500;
 const REFRACTORY_MS = 250;
 const HISTORY_MS = 600;
+/** A hand missing for up to this long keeps its track, so a stroke the sensor drops mid-swipe still counts. */
+const LOST_GRACE_MS = 300;
 /** Minimum gap between two height steps of the same direction. */
 const HEIGHT_STEP_COOLDOWN_MS = 40;
 
@@ -15,6 +17,7 @@ interface HandTrack {
   history: Sample[];
   detectors: HandDetectors;
   features: Features | null;
+  seenAt: number;
 }
 
 export interface HandDebug {
@@ -30,6 +33,7 @@ export class Recognizer {
   private hands = new Map<Side, HandTrack>();
   private lastFire = new Map<string, number>();
   private lastAny = -Infinity;
+  private lastT = -Infinity;
 
   constructor(sensitivity: Sensitivity = 'balanced', holdThresholds = DEFAULT_HOLDS) {
     this.cfg = { ...SENSITIVITY[sensitivity], holdThresholds, repeatGestures: [], heightGestures: { left: [], right: [] } };
@@ -56,6 +60,7 @@ export class Recognizer {
     this.hands.clear();
     this.lastFire.clear();
     this.lastAny = -Infinity;
+    this.lastT = -Infinity;
   }
 
   process(frame: TrackingFrame): GestureEvent[] {
@@ -66,7 +71,9 @@ export class Recognizer {
     for (const hand of frame.hands) {
       if (seen.has(hand.side)) continue; // MediaPipe can briefly label both hands the same side.
       seen.add(hand.side);
-      const track = this.track(hand.side);
+      const track = this.track(hand.side, t);
+      if (track.seenAt < this.lastT) track.detectors.resume();
+      track.seenAt = t;
       const f = computeFeatures(hand, t, track.history);
       track.history.push({ t, palm: f.palm });
       while (track.history.length && t - track.history[0]!.t > HISTORY_MS) track.history.shift();
@@ -94,20 +101,21 @@ export class Recognizer {
       }
     }
 
-    for (const side of this.hands.keys()) if (!seen.has(side)) this.hands.delete(side);
+    for (const [side, track] of this.hands) if (t - track.seenAt > LOST_GRACE_MS) this.hands.delete(side);
+    this.lastT = t;
     return events;
   }
 
   debug(): HandDebug[] {
     return [...this.hands.entries()]
-      .filter(([, h]) => h.features)
+      .filter(([, h]) => h.features && h.seenAt === this.lastT)
       .map(([side, h]) => ({ side, pose: poseOf(h.features!), features: h.features!, state: h.detectors.state() }));
   }
 
-  private track(side: Side): HandTrack {
+  private track(side: Side, t: number): HandTrack {
     let tr = this.hands.get(side);
     if (!tr) {
-      tr = { history: [], detectors: new HandDetectors(), features: null };
+      tr = { history: [], detectors: new HandDetectors(), features: null, seenAt: t };
       this.hands.set(side, tr);
     }
     return tr;
