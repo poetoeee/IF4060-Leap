@@ -23,14 +23,15 @@ export function DashboardPage() {
   const time = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="flex h-screen flex-col gap-5 px-8 pb-7 pt-7">
+    <div className="flex h-screen flex-col gap-5 px-6 pb-7 pt-7 xl:px-8">
       <header className="flex items-center justify-between gap-5">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="t-overline text-fg-muted">
             {date.replace(',', '')} · {time}
           </span>
-          <h1 className="text-h1">
-            {greeting(now.getHours())}, <EditableName />
+          <h1 className="flex min-w-0 gap-[0.3em] text-h1">
+            <span className="shrink-0">{greeting(now.getHours())},</span>
+            <EditableName />
           </h1>
         </div>
         <MasterControl />
@@ -41,7 +42,7 @@ export function DashboardPage() {
           <TrackingStage />
           <RecentStrip />
         </div>
-        <aside className="flex w-[340px] shrink-0 flex-col gap-4 overflow-y-auto pr-1">
+        <aside className="flex w-[300px] shrink-0 flex-col gap-4 overflow-y-auto pr-1 xl:w-[340px]">
           <ActiveProfileCard />
           <SensorCard />
         </aside>
@@ -58,7 +59,12 @@ function EditableName() {
 
   if (draft === null) {
     return (
-      <button type="button" title="Click to change your name" className="rounded-ctrl hover:text-accent-hover" onClick={() => setDraft(name)}>
+      <button
+        type="button"
+        title={`${name} · click to change your name`}
+        className="min-w-0 truncate rounded-ctrl text-left hover:text-accent-hover"
+        onClick={() => setDraft(name)}
+      >
         {name}
       </button>
     );

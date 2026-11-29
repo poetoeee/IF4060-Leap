@@ -130,7 +130,7 @@ export function TrackingStage() {
 
       {running && <LastRecognized />}
 
-      <div className="absolute bottom-[17px] left-1/2 flex -translate-x-1/2 flex-col items-center gap-1">
+      <div className="absolute bottom-[17px] left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1 xl:flex">
         <LedMark state={running ? 'live' : 'idle'} />
         <span className="t-overline whitespace-nowrap text-fg-muted">{meta?.stageLabel}</span>
       </div>
@@ -147,17 +147,22 @@ function LastRecognized() {
   const sent = e.outcome === 'sent';
   const suffix = OUTCOME_SUFFIX[e.outcome];
   return (
-    <div className={`absolute bottom-[15px] right-[15px] flex items-center gap-3 rounded-[14px] border bg-surface py-2.5 pl-2.5 pr-3.5 ${sent ? 'border-accent' : 'border-border-strong'}`}>
-      <span className={`flex size-11 items-center justify-center rounded-[12px] ${sent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
+    // Leaves room for the telemetry panel on the left; narrow stages truncate instead of overlapping it.
+    <div
+      className={`absolute bottom-[15px] right-[15px] z-10 flex max-w-[calc(100%-190px)] items-center gap-3 rounded-[14px] border bg-surface py-2.5 pl-2.5 pr-3.5 ${
+        sent ? 'border-accent' : 'border-border-strong'
+      }`}
+    >
+      <span className={`flex size-11 shrink-0 items-center justify-center rounded-[12px] ${sent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
         <GestureGlyph gesture={e.gesture} size={28} />
       </span>
-      <div className="flex flex-col gap-1 whitespace-nowrap">
-        <span className="text-label">
+      <div className="flex min-w-0 flex-col gap-1 whitespace-nowrap">
+        <span className="truncate text-label">
           {GESTURE[e.gesture].name} · {Math.round(e.confidence * 100)}%
         </span>
-        <span className="flex items-center gap-2">
-          {e.caps.length > 0 && <KeyCaps caps={e.caps} dim={!sent} />}
-          <span className="text-caption text-fg-secondary">
+        <span className="flex min-w-0 items-center gap-2">
+          {e.caps.length > 0 && <KeyCaps caps={e.caps} dim={!sent} clip />}
+          <span className="truncate text-caption text-fg-secondary">
             {e.label}
             {suffix && ` · ${suffix}`}
           </span>

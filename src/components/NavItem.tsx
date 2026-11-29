@@ -19,7 +19,7 @@ export function NavItemMain({ to, icon, label, end }: MainProps) {
       {({ isActive }) => (
         <>
           <Icon name={icon} className={isActive ? 'text-accent' : 'text-fg-secondary'} />
-          <span className="flex-1 text-body-md">{label}</span>
+          <span className="min-w-0 flex-1 truncate text-body-md">{label}</span>
         </>
       )}
     </NavLink>
@@ -31,7 +31,7 @@ export function NavButton({ icon, label, onClick }: { icon: IconName; label: str
   return (
     <button type="button" onClick={onClick} className={`${base} py-2.5 pl-2.5 text-left ${state(false)}`}>
       <Icon name={icon} className="text-fg-secondary" />
-      <span className="flex-1 text-body-md">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-body-md">{label}</span>
     </button>
   );
 }
@@ -45,12 +45,12 @@ interface SubProps {
 
 export function NavItemSub({ to, label, caption, trailing }: SubProps) {
   return (
-    <NavLink to={to} className={({ isActive }) => `${base} pl-2.5 py-[7px] ${state(isActive)}`}>
-      <span className="flex min-w-0 flex-1 flex-col gap-px whitespace-nowrap">
-        <span className="text-label">{label}</span>
-        <span className="text-caption text-fg-muted">{caption}</span>
+    <NavLink to={to} title={label} className={({ isActive }) => `${base} pl-2.5 py-[7px] ${state(isActive)}`}>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="truncate text-label">{label}</span>
+        <span className="truncate text-caption text-fg-muted">{caption}</span>
       </span>
-      {trailing}
+      <span className="flex shrink-0">{trailing}</span>
     </NavLink>
   );
 }

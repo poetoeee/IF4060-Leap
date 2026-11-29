@@ -71,7 +71,7 @@ export function ProfilePage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col gap-[18px] px-8 py-7">
+    <div className="flex min-h-screen flex-col gap-[18px] px-6 py-7 xl:px-8">
       <Header
         profile={profile}
         live={live}
@@ -181,9 +181,11 @@ function Header({
   return (
     <header className="flex items-end gap-4">
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="t-overline text-fg-muted">mappings / {profile.name}</span>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-h1">{profile.name}</h1>
+        <span className="t-overline truncate text-fg-muted">mappings / {profile.name}</span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h1 title={profile.name} className="min-w-0 truncate text-h1">
+            {profile.name}
+          </h1>
           {live && <Badge tone="success" label="Live" />}
           {isTemplate ? (
             <>
@@ -194,7 +196,7 @@ function Header({
             <Badge tone="accent" label="Custom profile" dot={false} />
           )}
           {!isTemplate && (
-            <span className="flex items-center gap-1.5">
+            <span className="flex shrink-0 items-center gap-1.5">
               <IconButton icon="pencil" label="Rename profile" onClick={onRename} />
               <IconButton icon="trash" label="Delete profile" tone="danger" onClick={onDelete} />
             </span>

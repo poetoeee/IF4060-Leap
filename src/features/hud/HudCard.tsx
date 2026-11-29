@@ -14,7 +14,7 @@ interface Content {
   accent: boolean;
 }
 
-const caption = (text: string) => <span className="text-caption text-fg-secondary">{text}</span>;
+const caption = (text: string) => <span className="truncate text-caption text-fg-secondary">{text}</span>;
 
 function contentOf({ hud, enabled, telemetry }: HudView): Content {
   const base: Content = { glyph: 'open_palm', title: '', titleTone: 'text-fg-primary', body: null, accent: false };
@@ -61,27 +61,32 @@ function contentOf({ hud, enabled, telemetry }: HudView): Content {
   }
 }
 
-/** Figma HUD 14:195 (recognized · low confidence · paused), plus live telemetry in Detailed mode. */
+/**
+ * Figma HUD 14:195 (recognized · low confidence · paused), plus live telemetry in Detailed mode.
+ * Capped to the 480 px overlay window (minus its padding) so long names truncate instead of being cut off.
+ */
 export function HudCard({ view }: { view: HudView }) {
   const { glyph, title, titleTone, body, accent } = contentOf(view);
   return (
     <div
-      className={`flex flex-col rounded-[18px] border bg-inset drop-shadow-[0_16px_20px_rgb(0_0_0/0.55)] ${
+      className={`flex max-w-[448px] flex-col rounded-[18px] border bg-inset drop-shadow-[0_16px_20px_rgb(0_0_0/0.55)] ${
         accent ? 'border-accent' : 'border-border-strong'
       }`}
     >
       <div role="status" aria-live="polite" className="flex items-center gap-3.5 py-2.5 pl-2.5 pr-4">
-        <span className={`flex size-[46px] items-center justify-center rounded-[12px] ${accent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
+        <span className={`flex size-[46px] shrink-0 items-center justify-center rounded-[12px] ${accent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
           <GestureGlyph gesture={glyph} size={30} />
         </span>
-        <div className="flex flex-1 flex-col gap-[5px] whitespace-nowrap">
-          <span className={`text-label ${titleTone}`}>{title}</span>
-          <div className="flex items-center gap-2">{body}</div>
+        <div className="flex min-w-0 flex-1 flex-col gap-[5px] whitespace-nowrap">
+          <span className={`truncate text-label ${titleTone}`}>{title}</span>
+          <div className="flex min-w-0 items-center gap-2">{body}</div>
         </div>
-        <span className="h-[34px] w-px bg-border-strong" />
-        <div className="flex flex-col items-end gap-1.5">
+        <span className="h-[34px] w-px shrink-0 bg-border-strong" />
+        <div className="flex min-w-0 max-w-[120px] flex-col items-end gap-1.5">
           <LedMark state={view.enabled ? 'live' : 'idle'} />
-          <span className="t-overline text-fg-muted">{view.profileName}</span>
+          <span className="t-overline max-w-full truncate text-fg-muted" title={view.profileName}>
+            {view.profileName}
+          </span>
         </div>
       </div>
       {view.telemetry && <Telemetry t={view.telemetry} />}
@@ -115,7 +120,7 @@ function TeleRow({ label, value, tone = 'text-fg-primary' }: { label: string; va
 function Meter({ value, tone, label }: { value: number; tone: string; label: string }) {
   return (
     <>
-      <span className="flex h-1 w-[110px] overflow-hidden rounded-sm bg-surface-3">
+      <span className="flex h-1 w-[110px] shrink-0 overflow-hidden rounded-sm bg-surface-3">
         <span className={`h-1 rounded-sm ${tone}`} style={{ width: `${Math.min(100, value * 100)}%` }} />
       </span>
       <span className="font-mono text-key text-fg-muted">{label}</span>

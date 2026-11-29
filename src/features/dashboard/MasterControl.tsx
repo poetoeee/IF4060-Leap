@@ -9,7 +9,8 @@ export function MasterControl() {
   return (
     <div
       data-tour="master"
-      className={`flex items-center gap-4 rounded-card border py-3 pl-[18px] pr-4 ${
+      title="Also: hold your left palm open for 2 s, or press Ctrl+Alt+G"
+      className={`flex shrink-0 items-center gap-4 rounded-card border py-3 pl-[18px] pr-4 ${
         enabled ? 'border-accent bg-accent-subtle shadow-[0_0_28px_rgb(var(--accent-default)/0.18)]' : 'bg-surface'
       }`}
     >
@@ -20,10 +21,10 @@ export function MasterControl() {
           {enabled ? 'Controller · sending to this page' : 'Controller · nothing will be triggered'}
         </span>
       </div>
-      <span className={`h-9 w-px ${enabled ? 'bg-accent/40' : 'bg-border-strong'}`} />
+      <span className={`hidden h-9 w-px xl:block ${enabled ? 'bg-accent/40' : 'bg-border-strong'}`} />
       <div className="flex flex-col items-center gap-1">
         <Toggle size="lg" label="Gestures live" checked={enabled} onChange={setControllerEnabled} />
-        <span className="t-overline whitespace-nowrap text-fg-muted">or hold left palm 2s</span>
+        <span className="t-overline hidden whitespace-nowrap text-fg-muted xl:inline">or hold left palm 2s</span>
       </div>
     </div>
   );

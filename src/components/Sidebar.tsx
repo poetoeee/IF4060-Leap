@@ -37,7 +37,7 @@ export function Sidebar() {
         </div>
       </div>
 
-      <nav className="flex flex-col gap-0.5">
+      <nav className="-mr-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-2">
         <span className="t-overline pb-2 pl-2.5 text-fg-muted">Workspace</span>
         <NavItemMain to="/" end icon="dashboard" label="Dashboard" />
         <NavItemMain to="/demo" icon="presentation" label="Demo Stage" />
@@ -49,7 +49,7 @@ export function Sidebar() {
             className="flex h-10 items-center gap-2.5 rounded-ctrl border-l-2 border-transparent py-2.5 pl-2.5 pr-2.5 text-left hover:bg-surface"
           >
             <Icon name="layers" className="text-fg-secondary" />
-            <span className="flex-1 text-body-md">Mappings</span>
+            <span className="min-w-0 flex-1 truncate text-body-md">Mappings</span>
             <Icon name="chevron-down" size={16} className={`text-fg-secondary transition-transform ${open ? '' : '-rotate-90'}`} />
           </button>
           {open && (
@@ -84,8 +84,6 @@ export function Sidebar() {
         </div>
       </nav>
 
-      <div className="flex-1" />
-
       <div data-tour="help">
         <NavButton icon="info" label="Getting started" onClick={openOnboarding} />
       </div>
@@ -93,14 +91,14 @@ export function Sidebar() {
       <div className="flex items-center gap-2.5 rounded-ctrl-lg border bg-surface px-3 py-2.5">
         <StatusDot tone={st.tone} />
         <div className="flex min-w-0 flex-col gap-px whitespace-nowrap">
-          <span className="text-label">{sourceId ? SOURCE_META[sourceId].name : '—'}</span>
-          <span className="t-overline text-fg-muted">{status === 'running' ? `${st.text} · ${fps} fps` : st.text}</span>
+          <span className="truncate text-label">{sourceId ? SOURCE_META[sourceId].name : '—'}</span>
+          <span className="t-overline truncate text-fg-muted">{status === 'running' ? `${st.text} · ${fps} fps` : st.text}</span>
         </div>
       </div>
 
-      <div className="flex items-center justify-between pl-2">
-        <span className="text-caption text-fg-muted">IF4060 · Kelompok 1 · 2026</span>
-        <button type="button" onClick={resetDemoData} className="text-caption text-fg-muted hover:text-danger">
+      <div className="flex items-center justify-between gap-2 pl-2">
+        <span className="min-w-0 truncate text-caption text-fg-muted">IF4060 · Kelompok 1 · 2026</span>
+        <button type="button" onClick={resetDemoData} className="shrink-0 text-caption text-fg-muted hover:text-danger">
           Reset demo
         </button>
       </div>
