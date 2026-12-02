@@ -7,7 +7,6 @@ import { SOURCE_META } from '@/tracking/labels';
 import type { SourceStatus } from '@/tracking/types';
 import { useTracking } from '@/tracking/useTracking';
 import { Icon } from './Icon';
-import { LedMark } from './LedMark';
 import { NavButton, NavItemMain, NavItemSub } from './NavItem';
 import { StatusDot, type DotTone } from './StatusDot';
 
@@ -30,7 +29,11 @@ export function Sidebar() {
   return (
     <aside className="sticky top-0 flex h-screen w-[248px] shrink-0 flex-col gap-[26px] border-r bg-sidebar px-[14px] pb-4 pt-[22px]">
       <div className="flex items-center gap-3 pl-2">
-        <LedMark />
+        <img
+          src={`${import.meta.env.BASE_URL}rekinter-logo.png`}
+          alt="GesturMap logo"
+          className="size-9 shrink-0 rounded-[9px] bg-white object-cover p-0.5 shadow-sm"
+        />
         <div className="flex flex-col gap-px whitespace-nowrap">
           <span className="text-h3">GesturMap</span>
           <span className="t-overline text-fg-muted">gesture → input</span>

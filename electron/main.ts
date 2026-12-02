@@ -35,12 +35,14 @@ if (!hasSingleInstanceLock) {
 }
 
 function createWindow() {
+  const iconPath = path.join(process.env.VITE_PUBLIC || RENDERER_DIST, 'rekinter-logo.png');
   win = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 980,
     minHeight: 640,
     title: 'Gesturmap',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
     backgroundColor: '#0c0e12',
     autoHideMenuBar: true,
     webPreferences: {
