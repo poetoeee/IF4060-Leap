@@ -1,5 +1,7 @@
 node_modules
 dist
+dist-electron
+release
 *.local
 *.tsbuildinfo
 .vscode/*
@@ -14,3 +16,4 @@ public/mediapipe/
 CLAUDE.md
 docs/
 .claude/
+.venv-leap/

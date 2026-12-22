@@ -1,12 +1,16 @@
+import type { RepeatSpec, Side } from '@/recognizer/types';
 import { sameAction } from './format';
 import { GESTURE, GESTURES } from './gestures';
+import { TEMPLATE_ID } from './seed';
+import { getTemplate, type MappingTemplate } from './templates';
 import type { Action, GestureId, Hand, Mapping, Profile } from './types';
 
 export const HANDS: Hand[] = ['right', 'left', 'any'];
 export const MAX_COMBO_KEYS = 3;
+export const MAX_SCROLL_LINES = 20;
 /** Left Open Palm held this long toggles the controller (Universal Controller rule). */
 export const PAUSE_HOLD_MS = 2000;
-export const DEFAULT_HOLD_MS = 300;
+export const DEFAULT_HOLD_MS = 600;
 
 /** `any` overlaps both hands. */
 export const handsOverlap = (a: Hand, b: Hand) => a === b || a === 'any' || b === 'any';
@@ -44,7 +48,7 @@ export function validateAction(a: Action): string | null {
     case 'click':
       return null;
     case 'scroll':
-      return a.amount >= 1 && a.amount <= 20 ? null : 'Scroll 1–20 lines.';
+      return a.amount >= 1 && a.amount <= MAX_SCROLL_LINES ? null : `Scroll 1–${MAX_SCROLL_LINES} lines.`;
   }
 }
 
@@ -58,24 +62,34 @@ export function validateMapping(p: Profile, m: Pick<Mapping, 'id' | 'gesture' | 
   return validateAction(m.action);
 }
 
+/** Any set of reference mappings: the base Mapping Template or an activity template. */
+export interface TemplateLike {
+  mappings: Mapping[];
+}
+
+/** Keeps "Revert to template" meaningful for every profile. */
+export function referenceTemplate(profile: Profile): MappingTemplate {
+  return getTemplate(profile.templateId) ?? getTemplate(TEMPLATE_ID)!;
+}
+
 /** The template mapping a profile mapping can revert to (same gesture, overlapping hand). */
-export function templateCounterpart(template: Profile, m: Pick<Mapping, 'gesture' | 'hand'>): Mapping | undefined {
+export function templateCounterpart(template: TemplateLike, m: Pick<Mapping, 'gesture' | 'hand'>): Mapping | undefined {
   return template.mappings.find((t) => t.gesture === m.gesture && handsOverlap(t.hand, m.hand));
 }
 
 /** Source after an edit: template-sourced rows become `edited` once they differ from the template. */
-export function tagSource(prev: Mapping, next: Mapping, template: Profile): Mapping['source'] {
+export function tagSource(prev: Mapping, next: Mapping, template: TemplateLike): Mapping['source'] {
   if (prev.source === 'custom') return 'custom';
   const t = templateCounterpart(template, next);
   if (!t) return prev.source;
   return sameAction(t.action, next.action) && (next.holdMs ?? DEFAULT_HOLD_MS) === (t.holdMs ?? DEFAULT_HOLD_MS) ? 'template' : 'edited';
 }
 
-export function canRevert(template: Profile, m: Mapping): boolean {
+export function canRevert(template: TemplateLike, m: Mapping): boolean {
   return m.source === 'edited' && !!templateCounterpart(template, m);
 }
 
-export function reverted(template: Profile, m: Mapping): Mapping {
+export function reverted(template: TemplateLike, m: Mapping): Mapping {
   const t = templateCounterpart(template, m);
   if (!t) return m;
   return { ...m, action: t.action, holdMs: t.holdMs, source: 'template' };
@@ -85,4 +99,36 @@ export function reverted(template: Profile, m: Mapping): Mapping {
 export function holdThresholds(p: Profile | undefined): number[] {
   const own = p?.mappings.filter((m) => m.gesture === 'open_palm').map((m) => m.holdMs ?? DEFAULT_HOLD_MS) ?? [];
   return [...new Set([DEFAULT_HOLD_MS, PAUSE_HOLD_MS, ...own])].sort((a, b) => a - b);
+}
+
+/** The two height gestures; each centimetre of hand height fires one input. */
+export const HEIGHT_GESTURES: GestureId[] = ['height_up', 'height_down'];
+
+/** Does this gesture fire once per centimetre of hand height? */
+export const isHeightGesture = (g: GestureId) => HEIGHT_GESTURES.includes(g);
+
+const sidesOf = (hand: Hand): Side[] => (hand === 'any' ? ['left', 'right'] : [hand]);
+
+/** Height gestures per hand, as the recognizer sees them (`any` covers both). */
+export function heightGestures(p: Profile | undefined): Record<Side, GestureId[]> {
+  const out: Record<Side, GestureId[]> = { left: [], right: [] };
+  for (const m of p?.mappings ?? []) {
+    if (!m.enabled || !isHeightGesture(m.gesture)) continue;
+    for (const side of sidesOf(m.hand)) if (!out[side].includes(m.gesture)) out[side].push(m.gesture);
+  }
+  return out;
+}
+
+/** Height gestures already send one input per centimetre, so only the others can repeat. */
+export const canRepeat = (g: GestureId) => !isHeightGesture(g);
+
+/** Gestures per hand the recognizer keeps repeating while held: enabled scroll mappings with repeat on. */
+export function repeatGestures(p: Profile | undefined): Record<Side, RepeatSpec[]> {
+  const out: Record<Side, RepeatSpec[]> = { left: [], right: [] };
+  for (const m of p?.mappings ?? []) {
+    if (!m.enabled || m.action.type !== 'scroll' || !m.action.repeat || !canRepeat(m.gesture)) continue;
+    const spec: RepeatSpec = m.gesture === 'open_palm' ? { gesture: m.gesture, holdMs: m.holdMs ?? DEFAULT_HOLD_MS } : { gesture: m.gesture };
+    for (const side of sidesOf(m.hand)) if (!isReserved(m.gesture, side)) out[side].push(spec);
+  }
+  return out;
 }

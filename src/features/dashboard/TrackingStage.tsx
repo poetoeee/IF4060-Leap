@@ -10,16 +10,14 @@ import { GESTURE } from '@/mapping/gestures';
 import { recognizer } from '@/pipeline';
 import { useController } from '@/pipeline/controller';
 import { useAppStore } from '@/store';
-import { palmCenter, project } from '@/tracking/hand';
+import { inOptimalZone, palmCenter } from '@/tracking/hand';
 import { SOURCE_META } from '@/tracking/labels';
-import { getLatestFrame, restartSource } from '@/tracking/manager';
-import { parkPreview } from '@/tracking/preview';
-import { DEFAULT_VIEW_ASPECT } from '@/tracking/types';
+import { getLatestFrame, restartSource, setPreviewWanted } from '@/tracking/manager';
+import { parkPreview, previewAspect } from '@/tracking/preview';
 import { useTracking } from '@/tracking/useTracking';
+import { OptimalZone } from './OptimalZone';
 import { SkeletonCanvas } from './SkeletonCanvas';
 
-/** Optimal zone in view mm (centre origin). Drawn and evaluated with the same numbers. */
-const OPTIMAL = { w: 160, h: 150, cy: 10 };
 /** Leap reports height above the device; the bridge recentres y by −200 mm. */
 const HEIGHT_OFFSET_MM = 200;
 
@@ -41,19 +39,21 @@ function readTelemetry(): Telemetry {
   return {
     tag,
     height: `${Math.round((palm.y + HEIGHT_OFFSET_MM) / 10)} cm`,
-    inZone: Math.abs(palm.x) <= OPTIMAL.w / 2 && Math.abs(palm.y - OPTIMAL.cy) <= OPTIMAL.h / 2,
+    inZone: inOptimalZone(palm),
   };
 }
 
 export function TrackingStage() {
   const { sourceId, status, detail, fps, preview } = useTracking();
-  const showPreview = useAppStore((s) => s.settings.cameraPreview);
+  const meta = sourceId ? SOURCE_META[sourceId] : null;
+  const previewSetting = meta?.previewSetting;
+  const showPreview = useAppStore((s) => (previewSetting ? s.settings[previewSetting] : false));
   const setSetting = useAppStore((s) => s.setSetting);
   const [tele, setTele] = useState<Telemetry>({ tag: '', height: '—', inZone: null });
-  const videoBox = useRef<HTMLDivElement>(null);
+  const backdropBox = useRef<HTMLDivElement>(null);
+  const insetBox = useRef<HTMLDivElement>(null);
   const running = status === 'running';
-  const meta = sourceId ? SOURCE_META[sourceId] : null;
-  const aspect = preview?.videoHeight ? preview.videoHeight / preview.videoWidth : DEFAULT_VIEW_ASPECT;
+  const aspect = previewAspect(preview);
 
   useEffect(() => {
     if (!running) return;
@@ -62,19 +62,26 @@ export function TrackingStage() {
   }, [running]);
 
   useEffect(() => {
-    const box = videoBox.current;
+    setPreviewWanted(showPreview);
+    return () => setPreviewWanted(false);
+  }, [showPreview]);
+
+  useEffect(() => {
+    const box = (preview?.aligned ? backdropBox : insetBox).current;
     if (!box || !preview) return;
-    preview.className = 'size-full -scale-x-100 object-cover';
-    box.appendChild(preview);
-    // A stopped camera has already removed its video; only park a live one.
+    const { el } = preview;
+    el.className = preview.aligned ? 'size-full -scale-x-100 object-cover' : 'block w-full';
+    box.appendChild(el);
     return () => {
-      if (preview.srcObject) parkPreview(preview);
+      // A stopped camera has already removed its video; only park a live one.
+      if (!(el instanceof HTMLVideoElement)) el.remove();
+      else if (el.srcObject) parkPreview(el);
     };
   }, [preview]);
 
   return (
-    <div className="stage-bg relative min-h-0 flex-1 overflow-hidden rounded-card border">
-      <div ref={videoBox} className={`absolute inset-0 opacity-70 ${preview && showPreview ? '' : 'hidden'}`} />
+    <div data-tour="stage" className="stage-bg relative min-h-0 flex-1 overflow-hidden rounded-card border">
+      <div ref={backdropBox} className={`absolute inset-0 opacity-70 ${preview?.aligned && showPreview ? '' : 'hidden'}`} />
 
       {running && <OptimalZone aspect={aspect} tag={tele.tag} />}
       {running && <SkeletonCanvas aspect={aspect} />}
@@ -86,13 +93,22 @@ export function TrackingStage() {
         </span>
       </div>
 
-      {preview && (
+      {preview && previewSetting && (
         <div className="absolute right-[15px] top-[11px] flex items-center gap-2.5 rounded-ctrl border bg-inset py-1.5 pl-3 pr-2">
           <Icon name="camera" size={14} className="text-fg-secondary" />
           <span className="text-caption text-fg-secondary">Camera preview</span>
-          <Toggle label="Camera preview" checked={showPreview} onChange={(v) => setSetting('cameraPreview', v)} />
+          <Toggle label="Camera preview" checked={showPreview} onChange={(v) => setSetting(previewSetting, v)} />
         </div>
       )}
+
+      <div
+        className={`absolute right-[15px] top-[52px] w-[260px] overflow-hidden rounded-ctrl-lg border bg-inset ${
+          preview && !preview.aligned && showPreview ? '' : 'hidden'
+        }`}
+      >
+        <div ref={insetBox} />
+        <span className="t-overline absolute left-2.5 top-2 text-fg-muted">ir camera · from below</span>
+      </div>
 
       {running ? (
         <div className="absolute bottom-[15px] left-[15px] flex flex-col gap-1.5 rounded-ctrl-lg border bg-inset px-3 py-2.5 font-mono">
@@ -114,40 +130,10 @@ export function TrackingStage() {
 
       {running && <LastRecognized />}
 
-      <div className="absolute bottom-[17px] left-1/2 flex -translate-x-1/2 flex-col items-center gap-1">
+      <div className="absolute bottom-[17px] left-1/2 hidden -translate-x-1/2 flex-col items-center gap-1 xl:flex">
         <LedMark state={running ? 'live' : 'idle'} />
         <span className="t-overline whitespace-nowrap text-fg-muted">{meta?.stageLabel}</span>
       </div>
-    </div>
-  );
-}
-
-function OptimalZone({ aspect, tag }: { aspect: number; tag: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
-
-  useEffect(() => {
-    const parent = ref.current!.parentElement!;
-    const ro = new ResizeObserver(() => setBox({ w: parent.clientWidth, h: parent.clientHeight }));
-    ro.observe(parent);
-    return () => ro.disconnect();
-  }, []);
-
-  const { x: left, y: top, scale } = project({ x: -OPTIMAL.w / 2, y: OPTIMAL.cy + OPTIMAL.h / 2, z: 0 }, box.w, box.h, aspect);
-  const w = OPTIMAL.w * scale;
-  const h = OPTIMAL.h * scale;
-
-  return (
-    <div ref={ref} className="pointer-events-none absolute inset-0">
-      <div className="absolute rounded-[20px] border border-dashed border-accent bg-accent/5" style={{ left, top, width: w, height: h }} />
-      {tag && (
-        <span
-          className="absolute -translate-y-1/2 whitespace-nowrap rounded-nav bg-accent py-1 pl-2 pr-2.5 font-mono text-key text-fg-on-accent"
-          style={{ left, top }}
-        >
-          {tag}
-        </span>
-      )}
     </div>
   );
 }
@@ -161,17 +147,22 @@ function LastRecognized() {
   const sent = e.outcome === 'sent';
   const suffix = OUTCOME_SUFFIX[e.outcome];
   return (
-    <div className={`absolute bottom-[15px] right-[15px] flex items-center gap-3 rounded-[14px] border bg-surface py-2.5 pl-2.5 pr-3.5 ${sent ? 'border-accent' : 'border-border-strong'}`}>
-      <span className={`flex size-11 items-center justify-center rounded-[12px] ${sent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
+    // Leaves room for the telemetry panel on the left; narrow stages truncate instead of overlapping it.
+    <div
+      className={`absolute bottom-[15px] right-[15px] z-10 flex max-w-[calc(100%-190px)] items-center gap-3 rounded-[14px] border bg-surface py-2.5 pl-2.5 pr-3.5 ${
+        sent ? 'border-accent' : 'border-border-strong'
+      }`}
+    >
+      <span className={`flex size-11 shrink-0 items-center justify-center rounded-[12px] ${sent ? 'bg-accent-subtle' : 'bg-surface-2'}`}>
         <GestureGlyph gesture={e.gesture} size={28} />
       </span>
-      <div className="flex flex-col gap-1 whitespace-nowrap">
-        <span className="text-label">
+      <div className="flex min-w-0 flex-col gap-1 whitespace-nowrap">
+        <span className="truncate text-label">
           {GESTURE[e.gesture].name} · {Math.round(e.confidence * 100)}%
         </span>
-        <span className="flex items-center gap-2">
-          {e.caps.length > 0 && <KeyCaps caps={e.caps} dim={!sent} />}
-          <span className="text-caption text-fg-secondary">
+        <span className="flex min-w-0 items-center gap-2">
+          {e.caps.length > 0 && <KeyCaps caps={e.caps} dim={!sent} clip />}
+          <span className="truncate text-caption text-fg-secondary">
             {e.label}
             {suffix && ` · ${suffix}`}
           </span>

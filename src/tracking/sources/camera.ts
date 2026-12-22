@@ -1,5 +1,5 @@
 import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from '@mediapipe/tasks-vision';
-import { VIEW_WIDTH_MM, type HandState } from '../types';
+import { VIEW_WIDTH_MM, type HandState, type SourcePreview } from '../types';
 import { parkPreview } from '../preview';
 import { BaseSource } from './base';
 
@@ -7,7 +7,7 @@ import { BaseSource } from './base';
  * MediaPipe labels handedness assuming a mirrored (selfie) image. Raw webcam frames are not
  * mirrored, so its "Left" is the user's right hand. Flip this if a real hand shows the wrong side.
  */
-export const CAMERA_SWAP_HANDEDNESS = false;
+export const CAMERA_SWAP_HANDEDNESS = true;
 
 const BASE = `${import.meta.env.BASE_URL}mediapipe`;
 let landmarker: Promise<HandLandmarker> | null = null;
@@ -47,8 +47,8 @@ export class CameraSource extends BaseSource {
   private raf = 0;
   private gen = 0;
 
-  getPreview() {
-    return this.video;
+  getPreview(): SourcePreview | null {
+    return this.video && { el: this.video, aligned: true };
   }
 
   async start() {

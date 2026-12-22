@@ -2,33 +2,45 @@
 
 The browser can't read the Leap Motion Controller directly. `leap_bridge.py` reads hands from the Ultraleap tracking service and serves them to the web app on `ws://127.0.0.1:8765`. In the app, choose **Dashboard → Sensor → Tracking source → Leap**.
 
-## One-time setup (Windows)
+## One-time setup
 
 1. Install **Ultraleap Gemini 5.20** (hand tracking software). Plug in the controller and check it tracks in the Ultraleap Control Panel.
-2. Install **Python 3.8 x64**. The bindings' pre-compiled module only supports 3.8 on Windows.
-3. Clone the official bindings and install them with the bridge requirements into a Python 3.8 virtual environment:
+2. Install **64-bit Python 3.8+**.
+3. Run the included setup script from the repository root. It creates `.venv-leap`, downloads the official bindings, detects the SDK, and builds the CFFI extension when a precompiled one is unavailable:
 
+   **Windows (PowerShell):**
    ```powershell
-   py -3.8 -m venv .venv-leap
-   .venv-leap\Scripts\activate
-   git clone https://github.com/ultraleap/leapc-python-bindings
-   pip install -r leapc-python-bindings/requirements.txt
-   pip install -e leapc-python-bindings/leapc-python-api
-   pip install -r bridge/requirements.txt
+   powershell -ExecutionPolicy Bypass -File bridge\setup_leap.ps1
    ```
 
-   If `import leap` fails because `leapc_cffi` is missing, follow the bindings README to build it (`python -m build leapc-cffi`). If Gemini is not in `C:/Program Files/Ultraleap/LeapSDK`, set `LEAPSDK_INSTALL_LOCATION`.
+   **Linux / WSL / macOS (Bash or pwsh):**
+   ```bash
+   bash bridge/setup_leap.sh
+   # or with PowerShell Core:
+   pwsh -File bridge/setup_leap.ps1
+   ```
+
+   If Gemini is not in the default install location (`C:/Program Files/Ultraleap/LeapSDK` on Windows, `/usr/include` + `/usr/lib/ultraleap-hand-tracking-service` on Linux, `/Applications/Ultraleap Hand Tracking.app/Contents/LeapSDK` on macOS), set `LEAPSDK_INSTALL_LOCATION` (or `LEAPC_HEADER_OVERRIDE` / `LEAPC_LIB_OVERRIDE` on Linux) before running setup.
 
 4. **Close TouchFree** if it's running. It competes for the tracking stream.
 
 ## Run
 
+You can start and stop the Python bridge directly from the Gesturmap desktop app (**Dashboard → Sensor → Leap → Python bridge On/Off**), or run it manually from a terminal:
+
+**Windows:**
 ```powershell
-.venv-leap\Scripts\activate
-python bridge/leap_bridge.py
+.venv-leap\Scripts\python.exe bridge\leap_bridge.py
+```
+
+**Linux / WSL / macOS:**
+```bash
+.venv-leap/bin/python bridge/leap_bridge.py
 ```
 
 Keep the terminal open. It prints `service=running device=connected` once the controller is ready, and logs each browser that connects.
+
+If it stays at `service=running device=disconnected`, Gemini is running but LeapC sees no controller. Reconnect the USB cable directly to the computer, avoid a passive USB hub, close TouchFree and other Leap applications, and confirm the controller appears in Ultraleap Control Panel before restarting the bridge. The Dashboard stage shows the hand skeleton; turn on **Camera preview** there to also see the left infrared camera (as an inset, since it looks up from below and doesn't line up with the skeleton).
 
 | App shows | Meaning |
 |---|---|
@@ -44,7 +56,7 @@ Keep the terminal open. It prints `service=running device=connected` once the co
 python bridge/fake_bridge.py
 ```
 
-Select **Leap** in the app: the skeleton moves and the HUD shows Swipe Right. Stop it before running the real bridge — both use port 8765.
+Select **Leap** in the app: the skeleton moves and the HUD shows Swipe Right. With **Camera preview** on, the IR inset shows a bright blob following the hand. Stop it before running the real bridge — both use port 8765.
 
 ## Protocol
 
@@ -52,5 +64,7 @@ Select **Leap** in the app: the skeleton moves and the HUD shows Swipe Right. St
 { "type": "frame",  "data": { "timestamp": 123.4, "hands": [HandState] } }
 { "type": "status", "data": { "service": "running|missing", "device": "connected|disconnected" } }
 ```
+
+IR preview: the app sends `{ "type": "preview", "data": { "enabled": true|false } }`. While any client has it enabled, the bridge turns on the LeapC Images policy and sends that client binary messages at ~15 Hz: `<u16 width><u16 height>` (little-endian) followed by 8-bit grayscale pixels of the left camera, downscaled to at most 320 px wide.
 
 `HandState` is the app's common hand format (`src/tracking/types.ts`): 21 landmarks in MediaPipe order (wrist, thumb, index…pinky), millimetres, +x right, +y up (recentred by −200 mm), +z toward the user, plus `native.grab` / `native.pinch` from LeapC.

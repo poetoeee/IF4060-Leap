@@ -34,22 +34,23 @@ export function RowShell({ gesture, hand, holdMs, caps, label, kind, off, highli
         <span className={`flex size-10 shrink-0 items-center justify-center rounded-[11px] border ${off ? 'bg-inset' : 'bg-surface-2'}`}>
           <GestureGlyph gesture={gesture} size={26} className={off ? 'opacity-50' : ''} />
         </span>
-        <div className={`flex flex-col gap-0.5 whitespace-nowrap ${off ? 'text-fg-muted' : ''}`}>
-          <span className="text-body-md">{GESTURE[gesture].name}</span>
-          <span className="t-overline text-fg-muted">
+        <div className={`flex min-w-0 flex-col gap-0.5 whitespace-nowrap ${off ? 'text-fg-muted' : ''}`}>
+          <span className="truncate text-body-md">{GESTURE[gesture].name}</span>
+          <span className="t-overline truncate text-fg-muted">
             {HAND_LABEL[hand]}
             {hold}
           </span>
         </div>
       </div>
-      <div className={`flex items-center ${COL.link}`}>
+      <div className={`items-center ${COL.link}`}>
         <img src={off ? connectorOff : connectorOn} width={56} height={10} alt="" />
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <KeyCaps caps={caps} dim={off} />
-        <div className={`flex min-w-0 flex-col gap-0.5 whitespace-nowrap ${off ? 'text-fg-muted' : ''}`}>
+      {/* Narrow windows stack the caps over the label so neither has to squeeze. */}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 xl:flex-row xl:items-center xl:gap-2.5">
+        <KeyCaps caps={caps} dim={off} clip />
+        <div className={`flex min-w-0 max-w-full flex-col gap-0.5 whitespace-nowrap ${off ? 'text-fg-muted' : ''}`}>
           <span className="truncate text-small">{label}</span>
-          <span className="t-overline text-fg-muted">{kind}</span>
+          <span className="t-overline truncate text-fg-muted">{kind}</span>
         </div>
       </div>
       <div className={COL.source}>

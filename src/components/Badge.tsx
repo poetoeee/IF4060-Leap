@@ -11,7 +11,7 @@ const tones: Record<BadgeTone, { bg: string; fg: string; dot: string }> = {
 export function Badge({ tone, label, dot = true }: { tone: BadgeTone; label: string; dot?: boolean }) {
   const t = tones[tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full py-[3px] pl-2 pr-2.5 ${t.bg}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full py-[3px] pl-2 pr-2.5 ${t.bg}`}>
       {dot && <span className={`size-1.5 rounded-full ${t.dot}`} />}
       <span className={`whitespace-nowrap text-caption ${t.fg}`}>{label}</span>
     </span>

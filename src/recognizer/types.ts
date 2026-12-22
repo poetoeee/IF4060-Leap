@@ -3,8 +3,11 @@ import type { GestureId, Sensitivity } from '@/mapping/types';
 export type Side = 'left' | 'right';
 
 export interface GestureEvent {
-  /** `gesture` fired · `candidate` almost (HUD "Hold steady…") · `hold` Open Palm hold progress. */
-  kind: 'gesture' | 'candidate' | 'hold';
+  /**
+   * `gesture` fired · `candidate` almost (HUD "Hold steady…") · `hold` Open Palm hold progress ·
+   * `repeat` pose still held after a gesture listed in `repeatGestures`.
+   */
+  kind: 'gesture' | 'candidate' | 'hold' | 'repeat';
   gesture: GestureId;
   hand: Side;
   confidence: number;
@@ -12,6 +15,8 @@ export interface GestureEvent {
   t: number;
   /** Open Palm: threshold reached (`gesture`) or time held so far (`hold`). */
   holdMs?: number;
+  /** Height gestures: how many centimetres were crossed — one input each. */
+  steps?: number;
 }
 
 export interface RecognizerConfig {
@@ -21,6 +26,16 @@ export interface RecognizerConfig {
   confirm: number;
   /** Open Palm hold thresholds (ms) that emit a `gesture` event. */
   holdThresholds: number[];
+  /** Gestures per hand that keep emitting `repeat` while their pose is held after firing. */
+  repeatGestures: Record<Side, RepeatSpec[]>;
+  /** Height gestures per hand; empty for a hand switches its height tracking off. */
+  heightGestures: Record<Side, GestureId[]>;
+}
+
+/** A gesture that repeats while held. Open Palm names the hold threshold that starts it. */
+export interface RepeatSpec {
+  gesture: GestureId;
+  holdMs?: number;
 }
 
 export const SENSITIVITY: Record<Sensitivity, Pick<RecognizerConfig, 'k' | 'confirm'>> = {
@@ -30,4 +45,4 @@ export const SENSITIVITY: Record<Sensitivity, Pick<RecognizerConfig, 'k' | 'conf
 };
 
 export const CANDIDATE_MIN = 0.4;
-export const DEFAULT_HOLDS = [300, 2000];
+export const DEFAULT_HOLDS = [600, 2000];

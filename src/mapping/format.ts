@@ -12,6 +12,8 @@ const KEY_LABELS: Record<string, string> = {
   PageUp: 'PgUp',
   PageDown: 'PgDn',
   Backspace: '⌫',
+  Equal: '=',
+  Minus: '-',
 };
 
 const MODIFIER_ORDER = ['Control', 'Alt', 'Shift', 'Meta'];
@@ -59,7 +61,7 @@ export function actionSummary(a: Action): string {
     case 'click':
       return a.button === 'left' ? 'Click' : 'Right click';
     case 'scroll':
-      return `Scroll ${a.direction} · ${a.amount} lines`;
+      return `Scroll ${a.direction} · ${a.amount} lines${a.repeat ? ' · hold to repeat' : ''}`;
   }
 }
 
